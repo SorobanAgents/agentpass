@@ -372,8 +372,12 @@
         <div class="card">
           <h3 style="margin-bottom: 16px; font-size: 1.1rem;">🔒 Firewall Request Inspection</h3>
           <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
-            Incoming HTTP request from autonomous AI agent reaching protected enterprise data endpoint:
+            Test incoming HTTP request against Cloudflare Turnstile & Perimeter WAF:
           </p>
+          <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+            <button class="btn btn-outline" id="btn-test-unauthed-bot">1. Unstaked Scraper Bot</button>
+            <button class="btn btn-primary" id="btn-run-handshake">2. Sovereign Agent (AgentPass)</button>
+          </div>
           <div class="code-block" id="http-request-block">
 GET /api/v2/deep-market-intel HTTP/1.1
 Host: api.enterprise-target.com
@@ -385,16 +389,18 @@ X-Agent-Passport-Token: {
   "signature": "ed25519_sig_valid"
 }
           </div>
-          <button class="btn btn-primary" id="btn-run-handshake" style="margin-top: 10px;">Execute 5ms On-Chain Handshake Verification</button>
+          <div style="margin-top: 14px; font-size: 0.82rem; color: var(--text-muted);">
+            ⚡ <strong>Webmaster WAF Guard:</strong> Add <code>app.use(new AgentPassWafGuard().middleware())</code> to automatically clear staked AI agents.
+          </div>
         </div>
 
         <div class="card">
           <h3 style="margin-bottom: 16px; font-size: 1.1rem;">⚡ Verification & Firewall Decision</h3>
           <div id="handshake-result-box" style="background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px; font-size: 0.88rem; line-height: 1.8;">
-            <div>Cloudflare / Turnstile Status: <span style="color: var(--text-muted);">Awaiting handshake...</span></div>
+            <div>Cloudflare / Turnstile Status: <span style="color: var(--text-muted);">Awaiting inspection...</span></div>
             <div>Human Master Bond: <span style="color: var(--text-muted);">-</span></div>
             <div>Reputation Trust Score: <span style="color: var(--text-muted);">-</span></div>
-            <div>Access Decision: <span style="color: var(--text-muted);">Pending</span></div>
+            <div>Access Decision: <span style="color: var(--text-muted);">Ready to test</span></div>
           </div>
         </div>
       </div>
@@ -471,6 +477,22 @@ pub fn revoke_passport(env: Env, admin: Address, agent: Address);
     document.getElementById('btn-generate-header').addEventListener('click', () => {
       navigator.clipboard.writeText('X-Agent-Passport-Token: {"passport_id":"pass_GDVERIFIED7","reputation":850,"stake":50000000}');
       showToast('📋 X-Agent-Passport-Token header copied to clipboard!');
+    });
+
+    // Unauthenticated Bot Simulation
+    document.getElementById('btn-test-unauthed-bot').addEventListener('click', () => {
+      document.getElementById('http-request-block').innerText = "GET /api/v2/deep-market-intel HTTP/1.1\nHost: api.enterprise-target.com\nUser-Agent: Mozilla/5.0 (Python Scraper)\n(No X-Agent-Passport-Token Header)";
+      const resultBox = document.getElementById('handshake-result-box');
+      resultBox.innerHTML = `
+        <div style="font-weight: 700; color: #ef4444; font-size: 1rem; margin-bottom: 8px;">
+          🔴 ACCESS BLOCKED (HTTP 403 Forbidden)
+        </div>
+        <div>Cloudflare / Turnstile: <strong style="color: #ef4444;">CHALLENGE FAILED (Interactive CAPTCHA Required)</strong></div>
+        <div>Human Master Bond: <strong style="color: #ef4444;">NONE (0 XLM - Untrusted Bot)</strong></div>
+        <div>Reputation Trust Score: <strong style="color: var(--text-muted);">0 / 1000</strong></div>
+        <div>Action Required: <span style="color: #ef4444;">Solve rotating puzzle / SMS OTP (Autonomous Bot Dies)</span></div>
+      `;
+      showToast('⚠️ Unstaked Bot blocked by Cloudflare firewall!');
     });
 
     // Handshake execution
