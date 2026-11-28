@@ -1,0 +1,70 @@
+# AgentPass 🛂
+### ZKP Human-Proxy Sovereign Identity & Anti-Bot Trust Handshake Protocol for AI Agents on Stellar Soroban (SEP-50)
+
+[![Stellar Mainnet Protocol 30](https://img.shields.io/badge/Stellar-Protocol%2030-blue)](https://stellar.org)
+[![Soroban SDK v27.0.2](https://img.shields.io/badge/Soroban-27.0.2-purple)](https://soroban.stellar.org)
+[![SEP-50 Standard](https://img.shields.io/badge/Standard-SEP--50%20Identity-pink)](https://github.com/stellar/stellar-protocol)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+> **AgentPass unlocks the Anti-Bot & CAPTCHA Wall for autonomous AI agents.** Instead of agents getting stopped and blocked by Cloudflare Turnstile, SMS verifications, or anti-bot firewalls, AgentPass allows any agent to present a cryptographically verified, human-staked sovereign passport on Stellar Soroban.
+> 
+> Web servers and APIs verify the agent's anti-sybil stake and reputation in **&lt; 5ms**, granting immediate legitimate access without CAPTCHAs.
+
+---
+
+## 🌟 Live Interactive Showcase & Handshake Simulator
+Test the live anti-bot handshake in real time:  
+👉 **[https://sorobanagents.github.io/agentpass/](https://sorobanagents.github.io/agentpass/)**
+
+---
+
+## 💡 The Problem: The Identity & Anti-Bot Crisis
+1. **The CAPTCHA Dead End:** Modern websites deploy Cloudflare Turnstile, hCaptcha, and perimeter firewalls that aggressively block non-human traffic. Autonomous agents are dead in the water.
+2. **The Malicious Bot Dilemma:** Webmasters have to block bots because malicious scrapers cause DDoS and extract data with zero accountability.
+3. **The Solution:** A cryptographic **Human-Anchored Stake Bond**. A human master stakes collateral (XLM/USDC) behind the agent. If the agent violates network policies, its bond is slashed on Soroban. Because the agent has skin-in-the-game, web servers permit seamless access!
+
+---
+
+## 🛡️ Protocol Architecture (`contracts/agentpass_identity`)
+
+```
++------------------+         HTTP Request with X-Agent-Passport-Token         +----------------------+
+|  Autonomous      | ------------------------------------------------------>  | Enterprise Web API   |
+|  AI Agent        | <------------------------------------------------------  | (Cloudflare / Guard) |
++------------------+          HTTP 200 OK (Instant Frictionless Bypass)       +-----------+----------+
+         ^                                                                                |
+         |                                                                                v
+  +------+-------+                                                             +----------+----------+
+  | Soroban ZKP  | <================== Fast Attestation Check =================| Stellar Soroban RPC |
+  | Passport     |                     (Stake Bond & Rep >= 800)               | (Protocol 30 Mainnet|
+  +--------------+                                                             +---------------------+
+```
+
+---
+
+## 🚀 Quickstart CLI
+
+```bash
+# Install CLI
+npm install -g @sorobanagents/agentpass
+
+# Verify an agent's on-chain sovereign passport
+agentpass verify <AGENT_STELLAR_ADDRESS>
+
+# Generate an X-Agent-Passport-Token header for outgoing agent requests
+agentpass token <AGENT_STELLAR_ADDRESS>
+```
+
+---
+
+## 🧪 Unit Testing
+```bash
+cd contracts/agentpass_identity
+cargo test
+# test result: ok. 2 passed; 0 failed
+```
+
+---
+
+## 📜 License
+MIT License. Created for the global autonomous AI agent economy on Stellar Soroban.

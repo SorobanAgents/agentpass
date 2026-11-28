@@ -1,0 +1,38 @@
+{
+  "name": "@sorobanagents/agentpass",
+  "version": "1.0.0",
+  "description": "Soroban ZKP Human-Proxy Sovereign Identity & Anti-Bot Trust Handshake Protocol for AI Agents (SEP-50)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "agentpass": "./dist/cli/agentpass-cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli/agentpass-cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SorobanAgents/agentpass.git"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "ai-agents",
+    "zkp",
+    "identity",
+    "anti-bot",
+    "turnstile-bypass",
+    "sep-50",
+    "handshake"
+  ],
+  "author": "SorobanAgents <sparkysolutions10@gmail.com>",
+  "license": "MIT",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
