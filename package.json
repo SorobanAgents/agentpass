@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "node test/test-guard.js",
     "start": "node dist/cli/agentpass-cli.js"
   },
   "repository": {
