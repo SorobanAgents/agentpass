@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Run SDK test suite
+        run: npm test
+
+  verify-soroban-contract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust Toolchain with wasm32v1-none
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+
+      - name: Cache Cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            contracts/agentpass_identity/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Run Soroban Contract Tests
+        working-directory: contracts/agentpass_identity
+        run: cargo test --locked
+
+      - name: Build Release WASM & Compute SHA-256
+        working-directory: contracts/agentpass_identity
+        run: |
+          cargo build --target wasm32v1-none --release --locked
+          WASM_FILE=$(ls target/wasm32v1-none/release/*.wasm | head -n 1)
+          echo "WASM=$WASM_FILE"
+          sha256sum "$WASM_FILE"
