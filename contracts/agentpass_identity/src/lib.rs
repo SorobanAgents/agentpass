@@ -1,28 +1,61 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contractimpl, contracttype, symbol_short, Address, BytesN, Env, String,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Bytes,
+    BytesN, Env, String,
 };
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum PassError {
+    AlreadyInitialized = 1,
+    NotInitialized = 2,
+    ZeroCommitment = 3,
+    StakeBelowMinimum = 4,
+    PassportNotFound = 5,
+    UnauthorizedAdmin = 6,
+    InvalidSlashAmount = 7,
+    PassportNotExpiredOrRevoked = 8,
+}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentPassport {
     pub agent: Address,
-    pub master_commitment: BytesN<32>, // ZKP commitment of human master (hash of secret + salt)
-    pub stake_bond: i128,              // Staked collateral (anti-sybil deterrent)
-    pub reputation_score: u32,         // Trust score: 0 to 1000
+    pub master_commitment: BytesN<32>,
+    pub stake_bond: i128,
+    pub reputation_score: u32,
     pub issued_timestamp: u64,
     pub expires_timestamp: u64,
-    pub permissions_scope: String,     // e.g. "api:read,payment:x402,web:browse"
+    pub permissions_scope: String,
     pub is_revoked: bool,
 }
 
 #[contracttype]
 pub enum DataKey {
     Admin,
+    Token,
+    Treasury,
     MinStakeBond,
     Passport(Address),
     TotalPassportsIssued,
     TotalStakeLocked,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PassportMintedEvent {
+    pub agent: Address,
+    pub stake_bond: i128,
+    pub expires_timestamp: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PassportSlashedEvent {
+    pub agent: Address,
+    pub slash_amount: i128,
+    pub remaining_bond: i128,
 }
 
 #[contract]
@@ -30,17 +63,33 @@ pub struct AgentPassIdentityContract;
 
 #[contractimpl]
 impl AgentPassIdentityContract {
-    pub fn initialize(env: Env, admin: Address, min_stake_bond: i128) {
+    pub fn initialize(
+        env: Env,
+        admin: Address,
+        token: Address,
+        treasury: Address,
+        min_stake_bond: i128,
+    ) -> Result<(), PassError> {
         if env.storage().instance().has(&DataKey::Admin) {
-            panic!("Already initialized");
+            return Err(PassError::AlreadyInitialized);
         }
+        admin.require_auth();
         env.storage().instance().set(&DataKey::Admin, &admin);
-        env.storage().instance().set(&DataKey::MinStakeBond, &min_stake_bond);
-        env.storage().instance().set(&DataKey::TotalPassportsIssued, &0u32);
-        env.storage().instance().set(&DataKey::TotalStakeLocked, &0i128);
+        env.storage().instance().set(&DataKey::Token, &token);
+        env.storage().instance().set(&DataKey::Treasury, &treasury);
+        env.storage()
+            .instance()
+            .set(&DataKey::MinStakeBond, &min_stake_bond);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalPassportsIssued, &0u32);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalStakeLocked, &0i128);
+        Ok(())
     }
 
-    /// Mint a sovereign AgentPassport backed by a human master stake & ZKP commitment
+    /// Mints an AI Passport while locking real SAC stake collateral and a SHA-256 master commitment.
     pub fn mint_passport(
         env: Env,
         agent: Address,
@@ -48,35 +97,52 @@ impl AgentPassIdentityContract {
         stake_bond: i128,
         validity_seconds: u64,
         permissions_scope: String,
-    ) -> AgentPassport {
+    ) -> Result<AgentPassport, PassError> {
         agent.require_auth();
 
+        let token_addr: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(PassError::NotInitialized)?;
         let min_stake: i128 = env
             .storage()
             .instance()
             .get(&DataKey::MinStakeBond)
-            .unwrap_or(10_000_000); // 1 XLM default
+            .unwrap_or(10_000_000);
 
-        if stake_bond < min_stake {
-            panic!("Stake bond below minimum requirement");
+        if master_commitment == BytesN::from_array(&env, &[0u8; 32]) {
+            return Err(PassError::ZeroCommitment);
         }
+        if stake_bond < min_stake {
+            return Err(PassError::StakeBelowMinimum);
+        }
+
+        token::Client::new(&env, &token_addr).transfer(
+            &agent,
+            &env.current_contract_address(),
+            &stake_bond,
+        );
 
         let now = env.ledger().timestamp();
         let expires = now + validity_seconds;
-
         let passport = AgentPassport {
             agent: agent.clone(),
             master_commitment,
             stake_bond,
-            reputation_score: 500, // Starting baseline reputation (500/1000)
+            reputation_score: 500,
             issued_timestamp: now,
             expires_timestamp: expires,
             permissions_scope,
             is_revoked: false,
         };
 
-        let key = DataKey::Passport(agent.clone());
-        env.storage().instance().set(&key, &passport);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Passport(agent.clone()), &passport);
+        env.storage()
+            .persistent()
+            .extend_ttl(&DataKey::Passport(agent.clone()), 100_000, 200_000);
 
         let total_issued: u32 = env
             .storage()
@@ -96,19 +162,19 @@ impl AgentPassIdentityContract {
             .instance()
             .set(&DataKey::TotalStakeLocked, &(total_staked + stake_bond));
 
-        env.events().publish(
-            (symbol_short!("minted"), agent),
-            (stake_bond, expires),
-        );
+        PassportMintedEvent {
+            agent,
+            stake_bond,
+            expires_timestamp: expires,
+        }
+        .publish(&env);
 
-        passport
+        Ok(passport)
     }
 
-    /// Fast anti-bot verification check: returns (is_valid, reputation_score, stake_bond)
     pub fn verify_passport(env: Env, agent: Address) -> (bool, u32, i128) {
-        let key = DataKey::Passport(agent);
-        let passport: Option<AgentPassport> = env.storage().instance().get(&key);
-
+        let passport: Option<AgentPassport> =
+            env.storage().persistent().get(&DataKey::Passport(agent));
         match passport {
             Some(p) => {
                 let now = env.ledger().timestamp();
@@ -122,73 +188,95 @@ impl AgentPassIdentityContract {
         }
     }
 
-    /// Update reputation score based on sensory audits or successful tasks
-    pub fn update_reputation(env: Env, admin: Address, agent: Address, delta: i32) -> u32 {
+    /// Cryptographic ownership check: verifies SHA-256(master_secret) matches on-chain commitment.
+    pub fn verify_master_reveal(env: Env, agent: Address, master_secret: Bytes) -> bool {
+        let passport: Option<AgentPassport> =
+            env.storage().persistent().get(&DataKey::Passport(agent));
+        match passport {
+            Some(p) => {
+                let digest: BytesN<32> = env.crypto().sha256(&master_secret).into();
+                digest == p.master_commitment && !p.is_revoked
+            }
+            None => false,
+        }
+    }
+
+    pub fn update_reputation(
+        env: Env,
+        admin: Address,
+        agent: Address,
+        delta: i32,
+    ) -> Result<u32, PassError> {
         admin.require_auth();
         let stored_admin: Address = env
             .storage()
             .instance()
             .get(&DataKey::Admin)
-            .expect("Not initialized");
+            .ok_or(PassError::NotInitialized)?;
         if admin != stored_admin {
-            panic!("Unauthorized admin");
+            return Err(PassError::UnauthorizedAdmin);
         }
 
-        let key = DataKey::Passport(agent);
         let mut passport: AgentPassport = env
             .storage()
-            .instance()
-            .get(&key)
-            .expect("Passport not found");
+            .persistent()
+            .get(&DataKey::Passport(agent.clone()))
+            .ok_or(PassError::PassportNotFound)?;
 
-        let current = passport.reputation_score as i32;
-        let mut new_score = current + delta;
-        if new_score < 0 {
-            new_score = 0;
-        } else if new_score > 1000 {
-            new_score = 1000;
-        }
-
-        passport.reputation_score = new_score as u32;
-        env.storage().instance().set(&key, &passport);
-
-        passport.reputation_score
+        let updated = (passport.reputation_score as i32 + delta).clamp(0, 1000) as u32;
+        passport.reputation_score = updated;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Passport(agent), &passport);
+        Ok(updated)
     }
 
-    /// Slash stake if agent violates anti-bot or network terms
+    /// Slashes locked SAC bond from an abusive agent directly to treasury.
     pub fn slash_passport_stake(
         env: Env,
         admin: Address,
         agent: Address,
         slash_amount: i128,
         _reason: String,
-    ) -> i128 {
+    ) -> Result<i128, PassError> {
         admin.require_auth();
         let stored_admin: Address = env
             .storage()
             .instance()
             .get(&DataKey::Admin)
-            .expect("Not initialized");
+            .ok_or(PassError::NotInitialized)?;
         if admin != stored_admin {
-            panic!("Unauthorized admin");
+            return Err(PassError::UnauthorizedAdmin);
         }
 
-        let key = DataKey::Passport(agent.clone());
-        let mut passport: AgentPassport = env
+        let token_addr: Address = env
             .storage()
             .instance()
-            .get(&key)
-            .expect("Passport not found");
+            .get(&DataKey::Token)
+            .ok_or(PassError::NotInitialized)?;
+        let treasury: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Treasury)
+            .ok_or(PassError::NotInitialized)?;
+
+        let mut passport: AgentPassport = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Passport(agent.clone()))
+            .ok_or(PassError::PassportNotFound)?;
 
         if slash_amount <= 0 || slash_amount > passport.stake_bond {
-            panic!("Invalid slash amount");
+            return Err(PassError::InvalidSlashAmount);
         }
 
         passport.stake_bond -= slash_amount;
         if passport.stake_bond == 0 {
             passport.is_revoked = true;
         }
-        env.storage().instance().set(&key, &passport);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Passport(agent.clone()), &passport);
 
         let total_staked: i128 = env
             .storage()
@@ -199,37 +287,89 @@ impl AgentPassIdentityContract {
             .instance()
             .set(&DataKey::TotalStakeLocked, &(total_staked - slash_amount));
 
-        env.events().publish(
-            (symbol_short!("slashed"), agent),
-            (slash_amount, passport.stake_bond),
+        token::Client::new(&env, &token_addr).transfer(
+            &env.current_contract_address(),
+            &treasury,
+            &slash_amount,
         );
 
-        passport.stake_bond
+        PassportSlashedEvent {
+            agent,
+            slash_amount,
+            remaining_bond: passport.stake_bond,
+        }
+        .publish(&env);
+
+        Ok(passport.stake_bond)
     }
 
-    /// Revoke passport permanently
-    pub fn revoke_passport(env: Env, admin: Address, agent: Address) {
-        admin.require_auth();
-        let key = DataKey::Passport(agent.clone());
-        let mut passport: AgentPassport = env
+    /// Allows unrevoked agent to reclaim remaining SAC bond after passport expiry.
+    pub fn withdraw_expired_bond(env: Env, agent: Address) -> Result<i128, PassError> {
+        agent.require_auth();
+        let token_addr: Address = env
             .storage()
             .instance()
-            .get(&key)
-            .expect("Passport not found");
+            .get(&DataKey::Token)
+            .ok_or(PassError::NotInitialized)?;
+        let mut passport: AgentPassport = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Passport(agent.clone()))
+            .ok_or(PassError::PassportNotFound)?;
 
+        if passport.is_revoked || env.ledger().timestamp() <= passport.expires_timestamp || passport.stake_bond <= 0 {
+            return Err(PassError::PassportNotExpiredOrRevoked);
+        }
+
+        let bond = passport.stake_bond;
+        passport.stake_bond = 0;
         passport.is_revoked = true;
-        env.storage().instance().set(&key, &passport);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Passport(agent.clone()), &passport);
 
-        env.events().publish(
-            (symbol_short!("revoked"), agent),
-            true,
+        let total_staked: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalStakeLocked)
+            .unwrap_or(0);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalStakeLocked, &(total_staked - bond));
+
+        token::Client::new(&env, &token_addr).transfer(
+            &env.current_contract_address(),
+            &agent,
+            &bond,
         );
+        Ok(bond)
     }
 
-    /// Fetch passport data
+    pub fn revoke_passport(env: Env, admin: Address, agent: Address) -> Result<(), PassError> {
+        admin.require_auth();
+        let stored_admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(PassError::NotInitialized)?;
+        if admin != stored_admin {
+            return Err(PassError::UnauthorizedAdmin);
+        }
+
+        let mut passport: AgentPassport = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Passport(agent.clone()))
+            .ok_or(PassError::PassportNotFound)?;
+        passport.is_revoked = true;
+        env.storage()
+            .persistent()
+            .set(&DataKey::Passport(agent), &passport);
+        Ok(())
+    }
+
     pub fn get_passport(env: Env, agent: Address) -> Option<AgentPassport> {
-        let key = DataKey::Passport(agent);
-        env.storage().instance().get(&key)
+        env.storage().persistent().get(&DataKey::Passport(agent))
     }
 }
 

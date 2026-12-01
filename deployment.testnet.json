@@ -1,0 +1,14 @@
+{
+  "contractId": "CAL6MB4QQNE3BKAM7TUBTM4NPLRNPAPJOFJ4R2Q5NWTTKFFEI6PVV6HF",
+  "wasmHashHex": "194fce5aaf9ae3adf437dcf8d97bd2a637d52eddbdf29a6248b048cfdab1b52a",
+  "wasmSizeKb": "24.21",
+  "uploadTxHash": "a035d8645ef09de725a9cb967b71f057aad8bc7c5add57973f854e24d16e0644",
+  "createTxHash": "bd46bbf99c340a30d15f888d27faac8f64de9ee2503fc8bbeb6bef8a6749fe77",
+  "network": "Stellar Testnet",
+  "tokenAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CAL6MB4QQNE3BKAM7TUBTM4NPLRNPAPJOFJ4R2Q5NWTTKFFEI6PVV6HF",
+  "verifiedTxs": {
+    "initTx": "7d9ba4c1229b5021b808d9f4d52d36fb2c8f0ca091692ac7e4569a2cb4d94a2c",
+    "mintPassportTx": "1fd23604e39f5e4d181814c506e3795ec7ff7c2fe4dc210176f9db79eaf7cbbb"
+  }
+}

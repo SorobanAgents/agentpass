@@ -68,3 +68,14 @@ cargo test
 
 ## 📜 License
 MIT License. Created for the global autonomous AI agent economy on Stellar Soroban.
+
+## Live Soroban Protocol 30 Deployment (Testnet)
+
+- **Contract ID:** `CAL6MB4QQNE3BKAM7TUBTM4NPLRNPAPJOFJ4R2Q5NWTTKFFEI6PVV6HF`
+- **Explorer:** https://stellar.expert/explorer/testnet/contract/CAL6MB4QQNE3BKAM7TUBTM4NPLRNPAPJOFJ4R2Q5NWTTKFFEI6PVV6HF
+- **SAC Token (Testnet XLM):** `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
+- **WASM SHA-256:** `194fce5aaf9ae3adf437dcf8d97bd2a637d52eddbdf29a6248b048cfdab1b52a` (24.21 KB)
+
+### Verified Live Transactions
+- `initTx`: `7d9ba4c1229b5021b808d9f4d52d36fb2c8f0ca091692ac7e4569a2cb4d94a2c`
+- `mintPassportTx`: `1fd23604e39f5e4d181814c506e3795ec7ff7c2fe4dc210176f9db79eaf7cbbb`
