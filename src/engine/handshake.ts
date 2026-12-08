@@ -3,10 +3,16 @@ import { AntiBotHandshakeToken, VerificationResult, AgentPassportData } from '..
 export class AgentPassHandshakeEngine {
   private contractId: string;
   private rpcUrl: string;
+  private minStakeXlm: number;
 
-  constructor(contractId: string, rpcUrl: string = 'https://mainnet.sorobanrpc.com') {
+  constructor(
+    contractId: string,
+    rpcUrl: string = 'https://mainnet.sorobanrpc.com',
+    minStakeXlm: number = 1.0
+  ) {
     this.contractId = contractId;
     this.rpcUrl = rpcUrl;
+    this.minStakeXlm = minStakeXlm;
   }
 
   /**
@@ -28,14 +34,16 @@ export class AgentPassHandshakeEngine {
   /**
    * Web servers and APIs verify the incoming agent handshake token
    */
-  public verifyHandshake(token: AntiBotHandshakeToken, passport: AgentPassportData): VerificationResult {
-    const now = Math.floor(Date.now() / 1000);
-
+  public verifyHandshake(
+    token: AntiBotHandshakeToken,
+    passport: AgentPassportData,
+    nowSeconds: number = Math.floor(Date.now() / 1000)
+  ): VerificationResult {
     if (passport.is_revoked) {
       return { allowed: false, reputation_score: passport.reputation_score, stake_bond_xlm: 0, reason: 'Passport revoked' };
     }
 
-    if (now > passport.expires_timestamp) {
+    if (nowSeconds > passport.expires_timestamp) {
       return { allowed: false, reputation_score: passport.reputation_score, stake_bond_xlm: 0, reason: 'Passport expired' };
     }
 
@@ -43,7 +51,17 @@ export class AgentPassHandshakeEngine {
       return { allowed: false, reputation_score: passport.reputation_score, stake_bond_xlm: 0, reason: 'Reputation score below trust threshold' };
     }
 
-    const stakeXlm = Number(passport.stake_bond) / 10_000_000;
+    const stakeStroops = Number(passport.stake_bond);
+    const stakeXlm = Number.isFinite(stakeStroops) ? stakeStroops / 10_000_000 : 0;
+    if (!Number.isFinite(stakeStroops) || stakeXlm < this.minStakeXlm) {
+      return {
+        allowed: false,
+        reputation_score: passport.reputation_score,
+        stake_bond_xlm: Math.max(0, stakeXlm),
+        reason: 'Stake bond below minimum threshold'
+      };
+    }
+
     return {
       allowed: true,
       reputation_score: passport.reputation_score,
