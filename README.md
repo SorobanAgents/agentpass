@@ -79,3 +79,46 @@ MIT License. Created for the global autonomous AI agent economy on Stellar Sorob
 ### Verified Live Transactions
 - `initTx`: `7d9ba4c1229b5021b808d9f4d52d36fb2c8f0ca091692ac7e4569a2cb4d94a2c`
 - `mintPassportTx`: `1fd23604e39f5e4d181814c506e3795ec7ff7c2fe4dc210176f9db79eaf7cbbb`
+
+## Master Secret SHA-256 Commitment Flow
+
+`contracts/agentpass_identity/src/lib.rs` binds each minted `AgentPassport` to a 32-byte `master_commitment = SHA-256(master_secret)` so an agent's human operator can cryptographically prove ownership without ever exposing `master_secret` during minting.
+
+### 1. Derive `master_commitment` Off-Chain
+
+```bash
+# Generate a 32-byte high-entropy master secret (keep secret offline)
+export MASTER_SECRET_HEX=$(openssl rand -hex 32)
+
+# Derive the 32-byte SHA-256 commitment (BytesN<32>)
+export MASTER_COMMITMENT_HEX=$(node -e "const c=require('crypto'); console.log(c.createHash('sha256').update(Buffer.from(process.env.MASTER_SECRET_HEX,'hex')).digest('hex'))")
+echo "master_commitment: $MASTER_COMMITMENT_HEX"
+```
+
+### 2. Mint Passport On-Chain (`mint_passport`)
+
+Locks at least `min_stake_bond` (default `10_000_000` stroops = 1 XLM) of the SEP-41 SAC token and stores `master_commitment` (rejects all-zero commitments with `PassError::ZeroCommitment` / `#3`):
+
+```bash
+export AGENTPASS_ID="CAL6MB4QQNE3BKAM7TUBTM4NPLRNPAPJOFJ4R2Q5NWTTKFFEI6PVV6HF"
+
+stellar contract invoke --id "$AGENTPASS_ID" --source agent --network testnet -- \
+  mint_passport \
+  --agent <AGENT_ADDRESS> \
+  --master_commitment "$MASTER_COMMITMENT_HEX" \
+  --stake_bond 10000000 \
+  --validity_seconds 2592000 \
+  --permissions_scope "read:web,pay:x402"
+```
+
+### 3. Verify Cryptographic Reveal On-Chain (`verify_master_reveal`)
+
+Any verifier or recovery workflow can confirm that `SHA-256(master_secret) == passport.master_commitment` and `!passport.is_revoked`:
+
+```bash
+stellar contract invoke --id "$AGENTPASS_ID" --source agent --network testnet -- \
+  verify_master_reveal \
+  --agent <AGENT_ADDRESS> \
+  --master_secret "$MASTER_SECRET_HEX"
+# Returns: true (if digest matches and passport is not revoked)
+```
